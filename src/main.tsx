@@ -9,6 +9,8 @@ import './phase38-finance.css'
 import './phase39-recovery.css'
 import './phase40-contributors.css'
 import './chai-select.css'
+import './pwa-enhancements.css'
+import { installFormDirtyTracking } from './lib/updates'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
@@ -16,7 +18,5 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>,
 )
 
-// Install service worker only on production/preview builds, not Vite's HMR dev server.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => { void navigator.serviceWorker.register('/sw.js').catch(console.warn) })
-}
+// Registering and update checks are managed by useAppUpdates.
+if (typeof window !== 'undefined') installFormDirtyTracking()

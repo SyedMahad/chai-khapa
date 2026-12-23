@@ -11,3 +11,8 @@ coverage/
 *.sql.gz
 *.age
 supabase/.temp
+
+# Private Web Push/VAPID/dispatch configuration
+private-push.env
+*.secrets.env
+supabase/.env.local
