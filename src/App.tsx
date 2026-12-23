@@ -30,7 +30,7 @@ type OpenSuggestion = { group_id: string; debtor_user_id: string; creditor_user_
 type PaymentClaim = { id: string; transfer_id: string; applied_paisa: number; actual_paid_paisa: number; rounding_adjustment_paisa: number; claimed_by_user_id: string; status: 'pending' | 'confirmed' | 'rejected'; created_at: string }
 
 
-type IconName = 'grid' | 'users' | 'plus' | 'clock' | 'bell' | 'settings' | 'chevron' | 'arrow' | 'link' | 'check' | 'logout' | 'copy' | 'receipt' | 'cup' | 'menu' | 'close' | 'refresh' | 'whatsapp' | 'download' | 'info'
+type IconName = 'grid' | 'users' | 'plus' | 'clock' | 'bell' | 'settings' | 'chevron' | 'arrow' | 'link' | 'check' | 'logout' | 'copy' | 'receipt' | 'cup' | 'menu' | 'close' | 'refresh' | 'pencil' | 'whatsapp' | 'download' | 'info'
 
 function Icon({ name, size = 19 }: { name: IconName; size?: number }) {
   const paths: Record<IconName, ReactNode> = {
@@ -47,6 +47,7 @@ function Icon({ name, size = 19 }: { name: IconName; size?: number }) {
     cup: <><path d="M4 7h13v7a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6zM17 9h2a3 3 0 0 1 0 6h-2M7 2v2M12 2v2"/></>,
     menu: <path d="M4 7h16M4 12h16M4 17h16"/>, close: <path d="M5 5l14 14M19 5 5 19"/>,
     refresh: <><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></>,
+    pencil: <><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></>,
     whatsapp: <><path d="M20.3 3.7a10 10 0 0 0-15.9 12L3 21l5.4-1.4A10 10 0 1 0 20.3 3.7Z"/><path d="M8 7.8c-.8.7-.8 2.1 0 3.7a10 10 0 0 0 5 4.7c1.3.6 2.6.4 3.2-.4l.5-1.1-2.2-1.2-1 1c-1.8-.9-3.1-2.2-4-4l.9-1-1.3-2.2z"/></>,
     download: <><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></>,
     info: <><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/></>,
@@ -568,7 +569,15 @@ function GroupDetailsPage({ group, members, balances, expenses, userId, loading,
   const [confirm, setConfirm] = useState('')
   const [nextOwner, setNextOwner] = useState('')
   const [settingsConfirm, setSettingsConfirm] = useState<'transfer' | 'archive' | null>(null)
+  const [focusRename, setFocusRename] = useState(false)
+  const renameInputRef = useRef<HTMLInputElement>(null)
   useEffect(() => { setName(group?.name ?? ''); setInviteLink(''); setConfirm('') }, [group?.id, group?.name])
+  useEffect(() => {
+    if (tab !== 'settings' || !focusRename) return
+    renameInputRef.current?.focus()
+    renameInputRef.current?.select()
+    setFocusRename(false)
+  }, [tab, focusRename])
   if (!group) return <Empty icon="users" title="Group not found" detail="You may have left this group or used an outdated link." action={<button className="button button-outline" onClick={onBack}>Back to groups</button>} />
   const owned = group.owner_user_id === userId
   const archived = Boolean((group as Group & { archived_at?: string | null }).archived_at)
@@ -590,7 +599,7 @@ function GroupDetailsPage({ group, members, balances, expenses, userId, loading,
   })
   const copy = async () => { try { await navigator.clipboard.writeText(inviteLink); setCopied(true); onInviteSuccess('Invite copied') } catch { setError('Clipboard access is unavailable. Select the link text to copy.') } }
   return <>
-    <div className="page-heading short"><div><p className="micro accent"><button className="text-back" onClick={onBack}>← ALL GROUPS</button> / GROUP MANAGEMENT</p><h1>{group.name}<span className="punctuation">.</span></h1><p>{archived ? 'Archived · read-only history preserved' : `${members.length} members · ${expenses.length} recent sessions`}</p></div>{!archived && <button className="button button-copper heading-cta" onClick={onRecord}><Icon name="plus"/> Record session</button>}</div>
+    <div className="page-heading short"><div><p className="micro accent"><button className="text-back" onClick={onBack}>← ALL GROUPS</button> / GROUP MANAGEMENT</p><h1>{group.name}<span className="punctuation">.</span>{owned && <button className="icon-button heading-rename" aria-label="Rename group" title="Rename group" onClick={() => { setTab('settings'); setFocusRename(true) }}><Icon name="pencil" size={16}/></button>}</h1><p>{archived ? 'Archived · read-only history preserved' : `${members.length} members · ${expenses.length} recent sessions`}</p></div>{!archived && <button className="button button-copper heading-cta" onClick={onRecord}><Icon name="plus"/> Record session</button>}</div>
     <div className="tabs group-detail-tabs" role="tablist" aria-label="Group management" onKeyDown={(e) => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
       e.preventDefault()
@@ -607,7 +616,7 @@ function GroupDetailsPage({ group, members, balances, expenses, userId, loading,
           <div className="group-stats"><div><span>Your current net position</span><strong className={(Number(balances.find(b=>b.user_id===userId)?.net_paisa ?? 0) < 0 ? 'negative' : 'positive')}>{money(balances.find(b=>b.user_id===userId)?.net_paisa ?? 0)}</strong></div><div><span>Active members</span><strong>{members.length}</strong></div><div><span>Recent sessions</span><strong>{expenses.length}</strong></div></div>
           <p className="micro">LATEST GROUP SESSIONS</p>{expenses.length ? <div className="activity-list">{expenses.slice(0,4).map(e=><button key={e.id} className="expense-row" onClick={onActivity}><span className="expense-icon"><Icon name="cup"/></span><span className="expense-info"><strong>{e.description || 'Chai session'}</strong><small>{relativeDate(e.occurred_at)}</small></span><span className="expense-end"><strong>{money(e.amount_paisa)}</strong><small>{e.shares.length} attendees</small></span></button>)}</div> : <Empty icon="cup" title="No chai sessions yet" detail="Record a session to begin this group's ledger." />}
         </section> : tab === 'people' ? <section className="panel"><SectionHead label="MEMBERS" title="Everyone at the table" aside={<span className="people-count">{members.length} active</span>}/>{loading ? <LoadingPanel /> : <div className="member-management-list">{members.map(m => { const balance = balances.find(b => b.user_id === m.user_id); return <div key={m.user_id} className="member-management-row"><Avatar name={m.name}/><div><strong>{m.name}{m.user_id === userId && <small> · You</small>}</strong><span>{m.role === 'owner' ? 'Owner' : 'Member'}</span></div><b className={(Number(balance?.net_paisa ?? 0) < 0 ? 'negative' : 'positive')}>{money(balance?.net_paisa ?? 0)}</b></div> })}</div>}<p className="panel-bottom-note">Net positions only. Final transfers and confirmations are a separate settlement step.</p></section> : <section className="panel"><SectionHead label="PREFERENCES" title="Group settings"/>
-          <label className="field-label" htmlFor="rename-group">GROUP NAME</label><div className="manage-inline"><input id="rename-group" value={name} maxLength={80} disabled={!owned || busy} onChange={e=>setName(e.target.value)} /><button className="button button-outline" disabled={!owned || busy || name.trim() === group.name || name.trim().length < 2} onClick={() => void action(async () => { await call('rename_group', { p_group_id: group.id, p_name: name.trim() }); await onChanged(); onInviteSuccess('Group renamed') })}>Save</button></div>
+          <label className="field-label" htmlFor="rename-group">GROUP NAME</label><div className="manage-inline"><input id="rename-group" ref={renameInputRef} value={name} maxLength={80} disabled={!owned || busy} onChange={e=>setName(e.target.value)} /><button className="button button-outline" disabled={!owned || busy || name.trim() === group.name || name.trim().length < 2} onClick={() => void action(async () => { await call('rename_group', { p_group_id: group.id, p_name: name.trim() }); await onChanged(); onInviteSuccess('Group renamed') })}>Save</button></div>
           {!owned && <p className="muted-small">Only the group owner can change settings.</p>}
           {owned && <><div className="divider"/><label className="field-label" htmlFor="owner-choice">TRANSFER OWNERSHIP</label><p className="muted-small">Transfer to an active member before leaving. Your role becomes member.</p><div className="manage-inline"><ChaiSelect id="owner-choice" value={nextOwner} onChange={setNextOwner} placeholder="Choose member" options={members.filter(m=>m.user_id!==userId).map(m=>({value:m.user_id,label:m.name}))}/><button disabled={!nextOwner || busy} className="button button-outline" onClick={() => setSettingsConfirm('transfer')}>Transfer</button></div></>}
           {owned && <><div className="divider"/><p className="micro">ARCHIVING</p><p className="muted-small">Archived groups keep their ledger but stop new sessions and invitations. You can reopen them.</p><button className="button button-outline" disabled={busy} onClick={() => setSettingsConfirm('archive')}>{archived ? 'Reopen group' : 'Archive group'}</button></>}
