@@ -2,15 +2,13 @@
 
 **Effective: 31 October 2026**
 
-**Important:** Replace `SUPPORT_EMAIL_HERE` with a real, monitored contact address before publication. Review all data-handling claims against the deployed application.
-
 ## About the service
 
 Chai Khapa is a shared-expense tracking tool for informal groups, including colleagues splitting chai and other small bills. It records information entered by members, calculates shares, and is intended to help people settle directly with one another. Chai Khapa is not a bank, lender, payment processor, wallet, debt collector, or financial adviser.
 
 ## Agreement and eligibility
 
-By creating an account or using Chai Khapa, you agree to these Terms. You must be legally able to use the service and provide accurate information. If you do not agree, do not use the service. For questions, contact **SUPPORT_EMAIL_HERE**. Replace this placeholder with a real, monitored support address before publishing.
+By creating an account or using Chai Khapa, you agree to these Terms. You must be legally able to use the service and provide accurate information. If you do not agree, do not use the service. For questions, contact **mahad.ehsan@gmail.com**.
 
 ## Accounts and Google Sign-In
 
@@ -46,7 +44,7 @@ To the extent permitted by applicable law, Chai Khapa is provided “as is” wi
 
 ## Privacy and account closure
 
-Your use of Chai Khapa is also governed by our Privacy Policy. To request account closure or the review of your personal data, contact **SUPPORT_EMAIL_HERE**. Some historic group accounting information may need to remain available to other group members, subject to applicable law.
+Your use of Chai Khapa is also governed by our Privacy Policy. To request account closure or the review of your personal data, contact **mahad.ehsan@gmail.com**. Some historic group accounting information may need to remain available to other group members, subject to applicable law.
 
 ## Changes to these terms
 

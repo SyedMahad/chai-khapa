@@ -2,11 +2,9 @@
 
 **Effective: 31 October 2026**
 
-**Important:** Replace `SUPPORT_EMAIL_HERE` with a real, monitored contact address before publication. Review all data-handling claims against the deployed application.
-
 ## Who operates Chai Khapa
 
-Chai Khapa is an independent app for recording and settling small group expenses. For privacy questions, corrections, or account-deletion requests, email **SUPPORT_EMAIL_HERE**. Replace this placeholder with a real, monitored support address before publishing this page.
+Chai Khapa is an independent app for recording and settling small group expenses. For privacy questions, corrections, or account-deletion requests, email **mahad.ehsan@gmail.com**.
 
 ## What information we collect
 
@@ -18,7 +16,7 @@ As group features become available, the app records groups you create or join, g
 
 ## Notifications and optional payment details
 
-As notifications become available, we may record notification text or event references, recipients, timestamps, and read status. If you later choose to add a Raast ID or mobile-wallet number through an enabled payment-details feature, that information will be optional and used to help the people who owe you money find your preferred transfer method. We will publish updated disclosures and apply appropriate access controls before launching collection of payment identifiers. Chai Khapa does not itself move money between users.
+We store in-app notification events and read status. Optional Web Push records browser/device push endpoints and encryption keys, with delivery attempts, and passes encrypted messages to the platform push service when enabled. Push previews show generic content, and users can disable push per device in their profile. If you later choose to add a Raast ID or mobile-wallet number through an enabled payment-details feature, that information will be optional and used to help the people who owe you money find your preferred transfer method. We will publish updated disclosures and apply appropriate access controls before launching collection of payment identifiers. Chai Khapa does not itself move money between users.
 
 ## How we use your information
 
@@ -42,7 +40,7 @@ We use HTTPS, service-provider security features, and database authorization con
 
 ## Retention, corrections, and deletion
 
-We keep account and group-expense records while needed to operate Chai Khapa, account for unsettled obligations, resolve disputes, prevent misuse, or meet applicable legal requirements. A request to delete an account may require us to retain limited historical transaction records connected to other group members while removing or reducing personal identifiers where feasible. Contact **SUPPORT_EMAIL_HERE** to request access, correction, or deletion. We will review requests subject to applicable law and the rights of other group members.
+We keep account and group-expense records while needed to operate Chai Khapa, account for unsettled obligations, resolve disputes, prevent misuse, or meet applicable legal requirements. A request to delete an account may require us to retain limited historical transaction records connected to other group members while removing or reducing personal identifiers where feasible. Contact **mahad.ehsan@gmail.com** to request access, correction, or deletion. We will review requests subject to applicable law and the rights of other group members.
 
 ## Children
 
