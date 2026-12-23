@@ -49,6 +49,7 @@ function paymentStatus(t: CKTransfer) {
 
 export default function UnifiedSettlements({ groups, overviews, userId, periods, pendingMonths, transfers, claims, openSuggestions, loading, onCloseMonth, onEarlyClaim, onBatchClaim, onConfirm, focusTransferId, onFocusHandled }: Props) {
   const currentMonth=monthInKarachi()
+  const [selectedGroupId,setSelectedGroupId]=useState<string|null>(null)
   const [open, setOpen] = useState<Record<string,boolean>>({})
   const [selected,setSelected]=useState<Record<string,boolean>>({})
   const [amounts,setAmounts]=useState<Record<string,string>>({})
@@ -74,8 +75,8 @@ export default function UnifiedSettlements({ groups, overviews, userId, periods,
     for(const t of transfers){const m=t.origin_month||(t.period_id&&periodById.get(t.period_id)?.period_month);if(m)add(t.group_id,m)}
     return [...set.values()].sort((a,b)=>b.month.localeCompare(a.month)||groups.findIndex(g=>g.id===a.groupId)-groups.findIndex(g=>g.id===b.groupId))
   },[groups,periods,pendingMonths,transfers,currentMonth,periodById,groupById])
-  const current=months.filter(x=>x.month===currentMonth)
-  const previous=months.filter(x=>x.month<currentMonth)
+  const current=months.filter(x=>x.month===currentMonth&&(!selectedGroupId||x.groupId===selectedGroupId))
+  const previous=months.filter(x=>x.month<currentMonth&&(!selectedGroupId||x.groupId===selectedGroupId))
   const name=(groupId:string,id:string)=>{
     const b=overviews.find(o=>o.id===groupId)?.balances.find(x=>x.user_id===id)
     return b ? [b.first_name,b.last_name].filter(Boolean).join(' ')||'Colleague' : 'Colleague'
@@ -220,12 +221,24 @@ export default function UnifiedSettlements({ groups, overviews, userId, periods,
       </div>}
     </article>
   }
-  const pendingForMe=claims.filter(c=>c.status==='pending').map(c=>{
+  const pendingForMeAll=claims.filter(c=>c.status==='pending').map(c=>{
     const t=transfers.find(x=>x.id===c.transfer_id)
     return t&&t.creditor_user_id===userId?{claim:c,transfer:t}:null
   }).filter((x):x is {claim:CKClaim;transfer:CKTransfer}=>x!==null)
+  const pendingForMe=pendingForMeAll.filter(p=>!selectedGroupId||p.transfer.group_id===selectedGroupId)
+  // A group's chip keeps its attention dot regardless of which group is
+  // currently selected, so narrowing the view never hides that another
+  // group has something due or awaiting confirmation.
+  const groupHasAttention=(groupId:string)=>
+    transfers.some(t=>t.group_id===groupId&&t.debtor_user_id===userId&&t.status==='unpaid'&&dueOf(t)>0)
+    ||openSuggestions.some(s=>s.group_id===groupId&&s.debtor_user_id===userId)
+    ||pendingForMeAll.some(p=>p.transfer.group_id===groupId)
   return <div className="ck39-root"><div className="page-heading short"><div><p className="micro accent">THE SHARED TAB</p><h1>Settlements<span className="punctuation">.</span></h1><p>Pay what you owe, when you want. Every receipt is confirmed.</p></div></div>
     <div className="ck39-summary"><div><p className="micro">OUTSTANDING NET PAYMENTS</p><strong>{money(total)}</strong><p>Includes awaiting-confirmation claims. Unfinalized older months are shown below.</p></div><div><p className="micro">HOW PAYMENTS WORK</p><p>Choose one or more net obligations and enter how much you actually paid. Recipients confirm money received. Existing confirmed installments are never charged again.</p></div></div>
+    {groups.length>1&&<div className="ck39-group-filter" role="tablist" aria-label="Filter settlements by group">
+      <button type="button" role="tab" aria-selected={!selectedGroupId} className={`ck39-group-chip${!selectedGroupId?' active':''}`} onClick={()=>setSelectedGroupId(null)}>All groups</button>
+      {groups.map(g=><button key={g.id} type="button" role="tab" aria-selected={selectedGroupId===g.id} className={`ck39-group-chip${selectedGroupId===g.id?' active':''}`} onClick={()=>setSelectedGroupId(g.id)}>{g.name}{groupHasAttention(g.id)&&<span className="ck39-chip-dot" aria-label="Needs attention"/>}</button>)}
+    </div>}
     {error&&<div className="ck39-error" role="alert">{error}</div>}
     {pendingForMe.length>0&&<section className="ck39-needs" aria-labelledby="ck39-needs-heading">
       <div className="ck39-needs-head">

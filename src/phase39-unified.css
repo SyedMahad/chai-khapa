@@ -5,6 +5,12 @@
 .ck39-summary .micro{color:#bbd0db}
 .ck39-summary strong{display:block;font-size:clamp(27px,3vw,38px);letter-spacing:-1.1px;color:#e7a77c;margin:8px 0}
 .ck39-summary p:last-child{line-height:1.55;font-size:13px;color:#d0dde6;max-width:53ch}
+.ck39-group-filter{display:flex;flex-wrap:wrap;gap:9px}
+.ck39-group-chip{position:relative;background:#293c4d;border:1px solid #4c657a;color:#d4e0e9;border-radius:999px;padding:8px 16px 8px 14px;font-size:12.5px;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+.ck39-group-chip:hover{border-color:#6a8194;background:#2d4354}
+.ck39-group-chip.active{background:#dc9d75;color:#263643;border-color:#e8ab83}
+.ck39-chip-dot{width:7px;height:7px;border-radius:50%;background:#f0b38e;flex-shrink:0}
+.ck39-group-chip.active .ck39-chip-dot{background:#263643}
 .ck39-section{display:grid;gap:12px}.ck39-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 0}
 .ck39-section-head h2{font-family:Georgia,serif;font-weight:400;font-size:26px;margin:3px 0 0;color:#f6f5f0}
 .ck39-section-head h2 span{font-family:inherit;font-size:.76em;color:#cbd7e0}
