@@ -26,6 +26,8 @@ type Props = {
   onEarlyClaim: (groupId: string, rows: {recipient: string;amountPaisa:number}[], requestId: string, roundUp: boolean) => Promise<void>;
   onBatchClaim: (ids: string[], amounts: number[], requestId: string, roundUp: boolean) => Promise<void>;
   onConfirm: (claimId: string, received: boolean) => Promise<void>;
+  focusTransferId?: string | null;
+  onFocusHandled?: () => void;
 }
 
 // PKT is the accounting timezone for Chai Khapa groups in V1.
@@ -45,8 +47,9 @@ function paymentStatus(t: CKTransfer) {
     t.applied_paisa>0 ? 'Partially settled' : 'Unpaid'
 }
 
-export default function UnifiedSettlements({ groups, overviews, userId, periods, pendingMonths, transfers, claims, openSuggestions, loading, onCloseMonth, onEarlyClaim, onBatchClaim, onConfirm }: Props) {
+export default function UnifiedSettlements({ groups, overviews, userId, periods, pendingMonths, transfers, claims, openSuggestions, loading, onCloseMonth, onEarlyClaim, onBatchClaim, onConfirm, focusTransferId, onFocusHandled }: Props) {
   const currentMonth=monthInKarachi()
+  const [selectedGroupId,setSelectedGroupId]=useState<string|null>(null)
   const [open, setOpen] = useState<Record<string,boolean>>({})
   const [selected,setSelected]=useState<Record<string,boolean>>({})
   const [amounts,setAmounts]=useState<Record<string,string>>({})
@@ -72,8 +75,8 @@ export default function UnifiedSettlements({ groups, overviews, userId, periods,
     for(const t of transfers){const m=t.origin_month||(t.period_id&&periodById.get(t.period_id)?.period_month);if(m)add(t.group_id,m)}
     return [...set.values()].sort((a,b)=>b.month.localeCompare(a.month)||groups.findIndex(g=>g.id===a.groupId)-groups.findIndex(g=>g.id===b.groupId))
   },[groups,periods,pendingMonths,transfers,currentMonth,periodById,groupById])
-  const current=months.filter(x=>x.month===currentMonth)
-  const previous=months.filter(x=>x.month<currentMonth)
+  const current=months.filter(x=>x.month===currentMonth&&(!selectedGroupId||x.groupId===selectedGroupId))
+  const previous=months.filter(x=>x.month<currentMonth&&(!selectedGroupId||x.groupId===selectedGroupId))
   const name=(groupId:string,id:string)=>{
     const b=overviews.find(o=>o.id===groupId)?.balances.find(x=>x.user_id===id)
     return b ? [b.first_name,b.last_name].filter(Boolean).join(' ')||'Colleague' : 'Colleague'
@@ -110,19 +113,51 @@ export default function UnifiedSettlements({ groups, overviews, userId, periods,
       else await onEarlyClaim(groupId,fresh.map(r=>({recipient:r.recipient,amountPaisa:r.amount})),requestId.current,roundUp)
     })
   }
-  async function openSessions(groupId:string,month:string){
+  async function ensureSessions(groupId:string,month:string){
     const key=groupMonthKey(groupId,month)
-    setShowSessions(v=>({...v,[key]:!v[key]}))
-    if(sessions[key]||!supabase)return
+    if(sessions[key]||loadingSessions[key]||!supabase)return
     setLoadingSessions(v=>({...v,[key]:true}))
     const {data,error:e}=await supabase.rpc('my_month_session_details',{p_group_id:groupId,p_month:month})
     setLoadingSessions(v=>({...v,[key]:false}))
     if(e){setError(describeAppError(e));return}
     setSessions(v=>({...v,[key]:(data??[]) as CKSession[]}))
   }
+  function toggleSessions(groupId:string,month:string){
+    const key=groupMonthKey(groupId,month)
+    setShowSessions(v=>({...v,[key]:!v[key]}))
+    void ensureSessions(groupId,month)
+  }
   // Refresh explanatory sessions after source data changes (payment state is
   // refreshed by parent). Close/reopen intentionally refetches on next click.
   useEffect(()=>{setSessions({})},[transfers.length,periods.length,openSuggestions.length])
+  // A month card that's already expanded (current month by default, or any
+  // card the person opened) should show its "what this covers" summary
+  // without an extra tap, so sessions load as soon as a card is visible.
+  useEffect(()=>{
+    for(const {groupId,month} of months){
+      const key=groupMonthKey(groupId,month)
+      if(open[key]??(month===currentMonth))void ensureSessions(groupId,month)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[open,months])
+  // Jump to and briefly highlight a specific transfer when arriving from a
+  // notification (e.g. "payment confirmed/rejected"); the parent clears
+  // focusTransferId shortly after so it doesn't re-trigger on revisit.
+  useEffect(()=>{
+    if(!focusTransferId)return
+    const t=transfers.find(x=>x.id===focusTransferId)
+    if(!t){onFocusHandled?.();return}
+    const month=transferMonth(t)
+    const key=groupMonthKey(t.group_id,month)
+    setOpen(s=>({...s,[key]:true}))
+    void ensureSessions(t.group_id,month)
+    const frame=requestAnimationFrame(()=>{
+      document.querySelector(`[data-ck-transfer="${focusTransferId}"]`)?.scrollIntoView({behavior:'smooth',block:'center'})
+    })
+    const timeout=setTimeout(()=>onFocusHandled?.(),2600)
+    return ()=>{cancelAnimationFrame(frame);clearTimeout(timeout)}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[focusTransferId])
   function card(groupId:string,month:string){
     const group=groupById.get(groupId)
     if(!group)return null
@@ -154,9 +189,9 @@ export default function UnifiedSettlements({ groups, overviews, userId, periods,
             const dueNow=dueOf(t),pendingClaim=claims.find(c=>c.transfer_id===t.id&&c.status==='pending')
             const lastConfirm=claims.filter(c=>c.transfer_id===t.id&&c.status==='confirmed')
             const canSelect=debtor&&t.status==='unpaid'&&dueNow>0
-            return <div key={t.id} className="ck39-item">
+            return <div key={t.id} data-ck-transfer={t.id} className={`ck39-item${t.id===focusTransferId?' ck39-item-focus':''}`}>
               <div className="ck39-item-main">
-                {canSelect?<input type="checkbox" aria-label={`Select payment to ${name(groupId,other)}`} checked={!!selected[t.id]} onChange={e=>{touch();setSelected(s=>({...s,[t.id]:e.target.checked}))}}/>:<span className="ck39-marker"/>}
+                {canSelect?<input type="checkbox" aria-label={`Select payment to ${name(groupId,other)}`} checked={!!selected[t.id]} onChange={e=>{touch();setSelected(s=>({...s,[t.id]:e.target.checked}))}}/>:<span className={`ck39-marker${t.status==='confirmed'?' ck39-marker-done':''}`} aria-hidden="true">{t.status==='confirmed'?'✓':''}</span>}
                 <div><strong>{debtor?'Pay':'Receive from'} {name(groupId,other)}</strong><small>{paymentStatus(t)} · {t.source==='early'?'Early settlement':'Monthly net settlement'}{t.applied_paisa>0?` · ${money(t.applied_paisa)} confirmed`:''}</small></div>
                 <b>{money(dueNow)}</b>
               </div>
@@ -174,19 +209,54 @@ export default function UnifiedSettlements({ groups, overviews, userId, periods,
           })}
           {!mine.length&&!suggested.length&&<p className="ck39-no-payments">No payment instructions for you in this group/month{pendingMonth?' until the month is finalized':''}.</p>}
         </div>
+        {(mine.length>0||suggested.length>0)&&<div className="ck39-session-explain">
+          {loadingSessions[key]?<p className="ck39-muted">Loading what this covers…</p>:(sessions[key]&&sessions[key].length>0&&<p className="ck39-muted">Covers {sessions[key].length} chai session{sessions[key].length>1?'s':''} this month.</p>)}
+          <button className="ck39-toggle" type="button" onClick={()=>toggleSessions(groupId,month)} aria-expanded={!!showSessions[key]}>Sessions behind this month's balance <span>⌄</span></button>
+          {showSessions[key]&&(loadingSessions[key]?<p>Loading sessions…</p>:(sessions[key]?.length?<div className="ck39-sessions">{sessions[key].map(s=><div className="ck39-session" key={s.expense_id}><div><strong>{s.description||'Chai session'}</strong><small>{new Date(s.occurred_at).toLocaleDateString('en-PK',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Karachi'})} · Bill {money(s.bill_paisa)}</small></div><div><small>Your share {money(s.my_share_paisa)}</small><small>You contributed {money(s.my_contribution_paisa)}</small></div></div>)}</div>:<p className="ck39-muted">No sessions involving you in this month.</p>))}
+          <p className="ck39-note">Sessions explain your share and contributions. Payments apply to <b>net balances</b>, not to individual session charges.</p>
+        </div>}
         {mySelected.length>0&&<div className="ck39-payment-bar"><label className="ck39-round"><input type="checkbox" checked={roundUp} onChange={e=>{touch();setRoundUp(e.target.checked)}}/> Round each payment up to whole rupees</label><div><strong>{mySelected.length} selected · {money(roundUp?mySelected.reduce((n,r)=>n+(Number.isFinite(r.amount)?wholeRupeeRoundUp(r.amount):0),0):totalChosen)}</strong><button className="ck39-primary" disabled={busy} onClick={()=>setConfirm(confirm===`pay:${key}`?null:`pay:${key}`)}>Mark selected as paid</button></div>
           {confirm===`pay:${key}`&&<div className="ck39-confirm"><p>Have you already paid these {mySelected.length} obligations outside Chai Khapa? They will await individual recipient confirmation.</p><button className="ck39-outline" onClick={()=>setConfirm(null)}>Cancel</button><button className="ck39-primary" disabled={busy} onClick={()=>void submit(groupId,month)}>Yes, request confirmation</button></div>}
         </div>}
-        <div className="ck39-session-explain"><button className="ck39-toggle" type="button" onClick={()=>void openSessions(groupId,month)} aria-expanded={!!showSessions[key]}>Sessions behind this month's balance <span>⌄</span></button>
-          {showSessions[key]&&(loadingSessions[key]?<p>Loading sessions…</p>:(sessions[key]?.length?<div className="ck39-sessions">{sessions[key].map(s=><div className="ck39-session" key={s.expense_id}><div><strong>{s.description||'Chai session'}</strong><small>{new Date(s.occurred_at).toLocaleDateString('en-PK',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Karachi'})} · Bill {money(s.bill_paisa)}</small></div><div><small>Your share {money(s.my_share_paisa)}</small><small>You contributed {money(s.my_contribution_paisa)}</small></div></div>)}</div>:<p className="ck39-muted">No sessions involving you in this month.</p>))}
-          <p className="ck39-note">Sessions explain your share and contributions. Payments apply to <b>net balances</b>, not to individual session charges.</p>
-        </div>
       </div>}
     </article>
   }
+  const pendingForMeAll=claims.filter(c=>c.status==='pending').map(c=>{
+    const t=transfers.find(x=>x.id===c.transfer_id)
+    return t&&t.creditor_user_id===userId?{claim:c,transfer:t}:null
+  }).filter((x):x is {claim:CKClaim;transfer:CKTransfer}=>x!==null)
+  const pendingForMe=pendingForMeAll.filter(p=>!selectedGroupId||p.transfer.group_id===selectedGroupId)
+  // A group's chip keeps its attention dot regardless of which group is
+  // currently selected, so narrowing the view never hides that another
+  // group has something due or awaiting confirmation.
+  const groupHasAttention=(groupId:string)=>
+    transfers.some(t=>t.group_id===groupId&&t.debtor_user_id===userId&&t.status==='unpaid'&&dueOf(t)>0)
+    ||openSuggestions.some(s=>s.group_id===groupId&&s.debtor_user_id===userId)
+    ||pendingForMeAll.some(p=>p.transfer.group_id===groupId)
   return <div className="ck39-root"><div className="page-heading short"><div><p className="micro accent">THE SHARED TAB</p><h1>Settlements<span className="punctuation">.</span></h1><p>Pay what you owe, when you want. Every receipt is confirmed.</p></div></div>
     <div className="ck39-summary"><div><p className="micro">OUTSTANDING NET PAYMENTS</p><strong>{money(total)}</strong><p>Includes awaiting-confirmation claims. Unfinalized older months are shown below.</p></div><div><p className="micro">HOW PAYMENTS WORK</p><p>Choose one or more net obligations and enter how much you actually paid. Recipients confirm money received. Existing confirmed installments are never charged again.</p></div></div>
+    {groups.length>1&&<div className="ck39-group-filter" role="tablist" aria-label="Filter settlements by group">
+      <button type="button" role="tab" aria-selected={!selectedGroupId} className={`ck39-group-chip${!selectedGroupId?' active':''}`} onClick={()=>setSelectedGroupId(null)}>All groups</button>
+      {groups.map(g=><button key={g.id} type="button" role="tab" aria-selected={selectedGroupId===g.id} className={`ck39-group-chip${selectedGroupId===g.id?' active':''}`} onClick={()=>setSelectedGroupId(g.id)}>{g.name}{groupHasAttention(g.id)&&<span className="ck39-chip-dot" aria-label="Needs attention"/>}</button>)}
+    </div>}
     {error&&<div className="ck39-error" role="alert">{error}</div>}
+    {pendingForMe.length>0&&<section className="ck39-needs" aria-labelledby="ck39-needs-heading">
+      <div className="ck39-needs-head">
+        <strong id="ck39-needs-heading">{pendingForMe.length} payment{pendingForMe.length>1?'s':''} waiting for your confirmation</strong>
+        <button type="button" className="ck39-primary" disabled={busy} onClick={()=>setConfirm(confirm==='bulk-confirm'?null:'bulk-confirm')}>Confirm all {pendingForMe.length}</button>
+      </div>
+      {confirm==='bulk-confirm'&&<div className="ck39-confirm"><p>Confirm you received all {pendingForMe.length} payment{pendingForMe.length>1?'s':''} totaling {money(pendingForMe.reduce((n,p)=>n+safeNumber(p.claim.actual_paid_paisa),0))}?</p><button className="ck39-outline" onClick={()=>setConfirm(null)}>Cancel</button><button className="ck39-primary" disabled={busy} onClick={()=>void perform(async()=>{for(const p of pendingForMe)await onConfirm(p.claim.id,true)})}>Yes, confirm all</button></div>}
+      <div className="ck39-needs-list">
+        {pendingForMe.map(({claim,transfer})=>{
+          const group=groupById.get(transfer.group_id)
+          const month=transferMonth(transfer)
+          return <div key={claim.id} className="ck39-needs-item" data-ck-transfer={`needs:${transfer.id}`}>
+            <div><strong>{name(transfer.group_id,transfer.debtor_user_id)} reported {money(claim.actual_paid_paisa)}</strong><small>{group?.name??'Group'} · {monthLabel(month)}</small></div>
+            <div className="ck39-needs-actions"><button className="ck39-primary" disabled={busy} onClick={()=>void perform(()=>onConfirm(claim.id,true))}>Confirm</button><button className="ck39-outline" disabled={busy} onClick={()=>void perform(()=>onConfirm(claim.id,false))}>Reject</button></div>
+          </div>
+        })}
+      </div>
+    </section>}
     <section className="ck39-section" aria-labelledby="ck39-current"><div className="ck39-section-head"><div><p className="micro accent">01 / ACTIVE</p><h2 id="ck39-current">Current month <span>{monthLabel(currentMonth)}</span></h2></div></div>
       {loading?<p className="ck39-muted">Loading current balances…</p>:current.map(x=>card(x.groupId,x.month))}
     </section>
