@@ -1,14 +1,19 @@
-/* Chai Khapa: conservative offline support.
- * Never cache private Supabase API responses, OAuth redirects, group data or ledger records.
- * Route navigations use network first and a generic offline page on failure.
- */
-const CACHE = 'chai-khapa-static-v1';
-const PRELOAD = ['/offline.html', '/manifest.webmanifest', '/icons/chai-khapa-192.png', '/icons/chai-khapa-512.png'];
+/* Chai Khapa service worker. The build replaces this version marker.
+   Private Supabase API and financial responses are NEVER cached. */
+const CACHE = 'chai-khapa-static-__CK_SW_VERSION__';
+const STATIC = ['/offline.html', '/icons/chai-khapa-192.png', '/icons/chai-khapa-512.png'];
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(PRELOAD)).then(() => self.skipWaiting()));
+  // Do not activate over an older worker until user explicitly chooses Update Now.
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(STATIC)));
 });
 self.addEventListener('activate', event => {
-  event.waitUntil(Promise.all([caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))), self.clients.claim()]));
+  event.waitUntil(Promise.all([
+    caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('chai-khapa-static-') && key !== CACHE).map(key => caches.delete(key)))),
+    self.clients.claim(),
+  ]));
+});
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'SKIP_WAITING') event.waitUntil(self.skipWaiting());
 });
 self.addEventListener('fetch', event => {
   const request = event.request;
@@ -16,17 +21,37 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
+    // Always obtain fresh account pages from the network; never serve stale ledger HTML.
     event.respondWith(fetch(request).catch(() => caches.match('/offline.html')));
     return;
   }
-  if (!(/\.(?:css|js|png|svg|webmanifest|woff2)$/.test(url.pathname))) return;
-  // Network first prevents an old CSS/theme or JS bundle from persisting after deployment.
-  event.respondWith(fetch(request).then(response => {
-    if (response.ok && response.type === 'basic') {
-      const copy = response.clone();
-      void caches.open(CACHE).then(cache => cache.put(request, copy));
+  if (!STATIC.includes(url.pathname)) return;
+  event.respondWith(fetch(request).catch(() => caches.match(request)));
+});
+self.addEventListener('push', event => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch { /* generic content is safe */ }
+  const path = typeof payload.url === 'string' && /^\/app(?:\/|$)/.test(payload.url) ? payload.url : '/app/notifications';
+  event.waitUntil(self.registration.showNotification('Chai Khapa', {
+    body: 'You have a new update in your chai inbox.',
+    tag: typeof payload.tag === 'string' ? payload.tag.slice(0, 120) : 'chai-khapa',
+    icon: '/icons/chai-khapa-192.png',
+    badge: '/icons/chai-khapa-192.png',
+    data: { url: path },
+  }));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const path = event.notification.data?.url || '/app/notifications';
+  const full = new URL(path, self.location.origin).href;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) {
+      if (new URL(client.url).origin === self.location.origin) {
+        if ('navigate' in client) await client.navigate(full);
+        return client.focus();
+      }
     }
-    return response;
-  }).catch(() => caches.match(request)));
-
+    return self.clients.openWindow(full);
+  })());
 });
