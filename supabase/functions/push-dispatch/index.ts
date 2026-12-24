@@ -33,7 +33,7 @@ Deno.serve(async (request) => {
   const cutoff = new Date(Date.now() - 3 * 24 * 3600_000).toISOString()
   // Small-group bound. Inbox never disappears even if push expires or the send fails.
   const { data: notifications, error: findError } = await admin.from('notifications')
-    .select('id,recipient_user_id,created_at')
+    .select('id,recipient_user_id,created_at,title,body,target_type,target_id,group_id')
     .gte('created_at', cutoff).order('created_at', { ascending: false }).limit(250)
   if (findError) { console.error('push queue query failed', findError); return new Response('Queue failed', { status: 500 }) }
 
@@ -50,10 +50,14 @@ Deno.serve(async (request) => {
       })
       if (claimError || !claimed) { skipped++; if (claimError) console.error('Push claim failed', claimError); continue }
       try {
+        const url = notification.target_type === 'settlement_transfer' && notification.target_id
+          ? `/app/dues?transfer=${notification.target_id}`
+          : notification.target_type === 'expense' ? '/app/activity' : '/app/groups'
+        const withGroup = notification.group_id ? `${url}${url.includes('?') ? '&' : '?'}group=${notification.group_id}` : url
         await webpush.sendNotification({
           endpoint: device.endpoint,
           keys: { p256dh: device.p256dh, auth: device.auth },
-        }, JSON.stringify({ url: '/app/notifications', tag: `ck-${notification.id}` }), { TTL: 86400, urgency: 'normal' })
+        }, JSON.stringify({ title: notification.title, body: notification.body, url: withGroup, tag: `ck-${notification.id}` }), { TTL: 86400, urgency: 'normal' })
         await admin.from('push_delivery_log').update({ state: 'delivered', updated_at: new Date().toISOString(), last_error: null })
           .eq('notification_id', notification.id).eq('subscription_id', device.id)
         delivered++
