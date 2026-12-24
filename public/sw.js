@@ -32,8 +32,9 @@ self.addEventListener('push', event => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { /* generic content is safe */ }
   const path = typeof payload.url === 'string' && /^\/app(?:\/|$)/.test(payload.url) ? payload.url : '/app/notifications';
-  event.waitUntil(self.registration.showNotification('Chai Khapa', {
-    body: 'You have a new update in your chai inbox.',
+  const title = typeof payload.title === 'string' && payload.title ? payload.title : 'Chai Khapa';
+  event.waitUntil(self.registration.showNotification(title, {
+    body: typeof payload.body === 'string' && payload.body ? payload.body : 'You have a new update in your chai inbox.',
     tag: typeof payload.tag === 'string' ? payload.tag.slice(0, 120) : 'chai-khapa',
     icon: '/icons/chai-khapa-192.png',
     badge: '/icons/chai-khapa-192.png',

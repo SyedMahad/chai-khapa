@@ -106,6 +106,10 @@ export default function App() {
   const workspaceRequestRef = useRef(0)
   // Auto-open the only active group on first login or hard reload, never when the user explicitly visits Overview.
   const initialEntryRef = useRef(['/', '/app', '/app/dashboard'].includes(window.location.pathname))
+  // Deep link from a tapped push notification, e.g. /app/dues?transfer=<id>&group=<id>. Consumed once, then cleared.
+  const initialParams = useRef(new URLSearchParams(window.location.search)).current
+  const pendingTransferParamRef = useRef(initialParams.get('transfer'))
+  const pendingGroupParamRef = useRef(initialParams.get('group'))
   const overviewRequestRef = useRef(0)
   const notificationRequestRef = useRef(0)
   const install = useInstallApp()
@@ -132,6 +136,12 @@ export default function App() {
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
+
+  useEffect(() => {
+    if (route.view !== 'dues' || !pendingTransferParamRef.current) return
+    setFocusTransferId(pendingTransferParamRef.current)
+    pendingTransferParamRef.current = null
+  }, [route.view])
 
   useEffect(() => {
     if (!supabase) { setAuthLoading(false); return }
@@ -180,6 +190,10 @@ export default function App() {
           window.history.replaceState({}, '', destination)
           setRoute(readRoute())
         }
+      }
+      if (!initialGroupId && pendingGroupParamRef.current) {
+        initialGroupId = list.find((g) => g.id === pendingGroupParamRef.current)?.id ?? null
+        pendingGroupParamRef.current = null
       }
       setGroupId((old) => {
         if (initialGroupId) return initialGroupId

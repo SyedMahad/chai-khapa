@@ -13,6 +13,19 @@ function urlBase64ToUint8Array(input: string): Uint8Array<ArrayBuffer> {
   return buffer
 }
 
+// A phone that installed the PWA before push shipped is still controlled by an
+// older worker with no push/notificationclick handlers. Force the freshest
+// worker to take over before subscribing, so push actually gets delivered.
+async function activateLatestWorker(registration: ServiceWorkerRegistration): Promise<void> {
+  try { await registration.update() } catch { /* offline or dev server; ready worker is still usable */ }
+  if (!registration.waiting) return
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, 4000)
+    navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(timer); resolve() }, { once: true })
+    registration.waiting?.postMessage({ type: 'SKIP_WAITING' })
+  })
+}
+
 export async function forgetDevicePush(userId: string): Promise<void> {
   if (!supported()) return
   try {
@@ -59,6 +72,7 @@ export function usePushNotifications(userId: string | null) {
       setPermission(value)
       if (value !== 'granted') throw new Error('Notifications are disabled in your browser settings.')
       const reg = await navigator.serviceWorker.ready
+      await activateLatestWorker(reg)
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) })
       const json = sub.toJSON()
       if (!json.keys?.auth || !json.keys?.p256dh) throw new Error('Browser did not return the required push keys.')
